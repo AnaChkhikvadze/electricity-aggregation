@@ -1,0 +1,51 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: electricity-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: electricity
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  worker:
+    build:
+      context: .
+      dockerfile: src/ElectricityAggregation.Worker/Dockerfile
+    container_name: electricity-worker
+    environment:
+      ConnectionStrings__PostgresSQL: "Host=postgres;Port=5432;Database=electricity;Username=postgres;Password=postgres"
+      Worker__MonthsToProcess: "4"
+      Worker__Interval: "06:00:00"
+      ElectricityData__MonthlyUrls__2024-07: "https://data.gov.lt/media/filer_public/70/98/7098a09d-3227-422c-9714-3d7fe3399b26/2024-07.csv"
+      ElectricityData__MonthlyUrls__2024-08: "https://data.gov.lt/media/filer_public/24/5b/245b291e-3d9c-464f-8e1c-2b30b23dcaf4/2024-08.csv"
+      ElectricityData__MonthlyUrls__2024-09: "https://data.gov.lt/media/filer_public/be/39/be390ff0-8972-474e-a044-9f6f6f5f589a/2024-09.csv"
+      ElectricityData__MonthlyUrls__2024-10: "https://data.gov.lt/media/filer_public/b2/3d/b23d5d9d-7f07-49a5-9ad8-8ec8917cdf82/2024-10.csv"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    build:
+      context: .
+      dockerfile: src/ElectricityAggregation.Api/Dockerfile
+    container_name: electricity-api
+    ports:
+      - "8080:8080"
+    environment:
+      ASPNETCORE_URLS: "http://+:8080"
+      ConnectionStrings__PostgresSQL: "Host=postgres;Port=5432;Database=electricity;Username=postgres;Password=postgres"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
